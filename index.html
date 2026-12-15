@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Kinetic Bastion</title>
+  <style>
+    /* Kinetic Bastion's page (web plan, 2026-12-14): the canvas fills the window; a soot screen with the amber bar
+       while it loads. Fonts: Archivo Black and Barlow Semi Condensed (SIL OFL 1.1). */
+    @font-face { font-family: "Archivo Black"; src: url("TemplateData/ArchivoBlack-Regular.ttf"); }
+    @font-face { font-family: "Barlow SC"; src: url("TemplateData/BarlowSemiCondensed-Bold.ttf"); }
+    html, body { margin: 0; height: 100%; background: #110F0E; overflow: hidden; }
+    #unity-canvas { position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; background: #110F0E; outline: none; }
+    #loader { position: fixed; inset: 0; display: grid; place-content: center; gap: 18px; color: #EFE6DA;
+      font-family: "Barlow SC", system-ui, sans-serif; text-align: center; }
+    #loader h1 { margin: 0; font: 64px/0.95 "Archivo Black", system-ui, sans-serif; color: #E8B43A; letter-spacing: -.01em; }
+    #loader .bar { width: min(420px, 70vw); height: 6px; background: #2A2827; margin: 0 auto; }
+    #loader .fill { height: 100%; width: 0; background: #E8B43A; transition: width .2s; }
+    #loader .note { font-size: 13px; letter-spacing: .28em; color: #C9A27A; text-transform: uppercase; }
+    #error { color: #FF6B4A; max-width: 560px; letter-spacing: .05em; }
+  </style>
+</head>
+<body>
+  <canvas id="unity-canvas" tabindex="-1"></canvas>
+  <div id="loader">
+    <h1>KINETIC<br>BASTION</h1>
+    <div class="bar"><div class="fill" id="fill"></div></div>
+    <div class="note" id="note">Loading the rampart</div>
+  </div>
+  <script>
+    // The drawn size follows the window, at the screen's own sharpness but never past 2560 x 1440 (the web plan:
+    // a Retina screen asked for four times the pixels and the frame rate halved).
+    var MAX_W = 2560, MAX_H = 1440;
+    var canvas = document.getElementById("unity-canvas");
+    function fit() {
+      var w = canvas.clientWidth, h = canvas.clientHeight;
+      var scale = Math.min(window.devicePixelRatio || 1, MAX_W / w, MAX_H / h);
+      canvas.width = Math.max(1, Math.round(w * scale));
+      canvas.height = Math.max(1, Math.round(h * scale));
+    }
+    fit();
+    window.addEventListener("resize", fit);
+
+    // The browser may refuse the mouse lock (a click it does not count, a window not in front): Chrome rejects the
+    // request, and Unity's loader would stop the game with an alert. A refusal is harmless: the next click asks again.
+    var askLock = canvas.requestPointerLock;
+    canvas.requestPointerLock = function (opts) {
+      try {
+        var p = askLock.call(canvas, opts);
+        if (p && p.catch) p.catch(function (e) { console.warn("pointer lock refused:", e && e.name); });
+        return p;
+      } catch (e) { console.warn("pointer lock refused:", e && e.name); }
+    };
+    // the same for fullscreen (the settings' toggle, the title's FULLSCREEN): a refusal is not a crash
+    ["requestFullscreen", "webkitRequestFullscreen"].forEach(function (name) {
+      [canvas, document.documentElement].forEach(function (el) {
+        var ask = el[name];
+        if (!ask) return;
+        el[name] = function (opts) {
+          try {
+            var p = ask.call(el, opts);
+            if (p && p.catch) p.catch(function (e) { console.warn("fullscreen refused:", e && (e.message || e.name)); });
+            return p;
+          } catch (e) { console.warn("fullscreen refused:", e && (e.message || e.name)); }
+        };
+      });
+    });
+    document.addEventListener("fullscreenchange", fit);
+
+    // test flags from the address, only these: ?scenario=2&mute
+    var args = [];
+    var q = new URLSearchParams(location.search);
+    if (/^[0-9]+$/.test(q.get("scenario") || "")) args.push("-scenario", q.get("scenario"));
+    if (q.has("mute")) args.push("-mute");
+
+    var config = {
+      arguments: args,
+      matchWebGLToCanvasSize: false,
+      autoSyncPersistentDataPath: true,
+      dataUrl: "Build/WebGL.data.unityweb",
+      frameworkUrl: "Build/WebGL.framework.js.unityweb",
+      codeUrl: "Build/WebGL.wasm.unityweb",
+      streamingAssetsUrl: "StreamingAssets",
+      companyName: "Kinetic Bastion",
+      productName: "Kinetic Bastion",
+      productVersion: "1.0",
+      showBanner: function (msg, type) { if (type === "error") showError(msg); else console.warn(msg); },
+      // a refused mouse lock is not a crash (see requestPointerLock above)
+      errorHandler: function (err) { return /pointer ?lock|WrongDocumentError|fullscreen|not granted/i.test(String(err && (err.message || err))); },
+    };
+    function showError(msg) {
+      var note = document.getElementById("note");
+      note.id = "error";
+      note.textContent = msg;
+      document.getElementById("loader").style.display = "grid";
+    }
+    var script = document.createElement("script");
+    script.src = "Build/WebGL.loader.js";
+    script.onload = function () {
+      createUnityInstance(canvas, config, function (p) {
+        document.getElementById("fill").style.width = Math.round(p * 100) + "%";
+      }).then(function (instance) {
+        window.unityInstance = instance;
+        document.getElementById("loader").style.display = "none";
+        canvas.focus();
+      }).catch(function (e) { showError(String(e)); });
+    };
+    document.body.appendChild(script);
+  </script>
+</body>
+</html>
